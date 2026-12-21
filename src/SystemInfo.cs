@@ -74,13 +74,18 @@ namespace ShadBuffer
         // the buffer sits in ram the whole time so i cap it to a share of what the pc has
         public static int ReplayMemoryMb(int clipSeconds)
         {
-            int wanted = clipSeconds * MegabytesPerSecond;
+            return Math.Max(MinimumMemoryMb, Math.Min(clipSeconds * MegabytesPerSecond, MemoryLimitMb()));
+        }
+
+        public static int MemoryLimitMb()
+        {
+            int limit = MaximumMemoryMb;
             var status = new MemoryStatus { Length = (uint)Marshal.SizeOf(typeof(MemoryStatus)) };
             if (GlobalMemoryStatusEx(ref status))
             {
-                wanted = Math.Min(wanted, (int)(status.TotalPhysical / 1048576.0 * MemoryShare));
+                limit = Math.Min(limit, (int)(status.TotalPhysical / 1048576.0 * MemoryShare));
             }
-            return Math.Max(MinimumMemoryMb, Math.Min(wanted, MaximumMemoryMb));
+            return Math.Max(MinimumMemoryMb, limit);
         }
 
         private static DisplayInfo Describe(string adapterName)

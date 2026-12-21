@@ -25,7 +25,7 @@ ShadowPlay kept turning itself off on me because of DRM errors, so I built a rep
 
 ## Features
 
-- **Instant Replay** keeps the last 30 seconds to 10 minutes in memory. Press a hotkey to save it as a clip.
+- **Instant Replay** keeps the last 30 seconds to 10 minutes in memory, or any custom length you set. Press a hotkey to save it as a clip.
 - **Recording** starts and stops full-length recordings from the overlay or a hotkey.
 - **Screenshots** are saved next to your clips with one key.
 - **Overlay** opens a sidebar with Instant Replay, recording, screenshot and microphone controls.

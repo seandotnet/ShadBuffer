@@ -21,6 +21,20 @@ namespace ShadBuffer
         private const int ControlLeft = 180;
         private const int ControlWidth = 308;
         private const int RowHeight = 36;
+        private const int CustomLength = 0;
+        private const int LengthComboWidth = 150;
+        private const int LengthBoxWidth = 70;
+
+        private static readonly Choice[] LengthChoices =
+        {
+            new Choice("30 seconds", 30),
+            new Choice("1 minute", 60),
+            new Choice("2 minutes", 120),
+            new Choice("3 minutes", 180),
+            new Choice("5 minutes", 300),
+            new Choice("10 minutes", 600),
+            new Choice("Custom", CustomLength),
+        };
 
         private readonly Context ctx;
         private readonly Settings draft;
@@ -37,6 +51,9 @@ namespace ShadBuffer
         private bool busy;
         private Label captureHelp;
         private FlatCombo monitorCombo;
+        private TextBox lengthBox;
+        private Label lengthUnit;
+        private Label lengthHelp;
 
         public SettingsPanel(Context ctx, Settings draft, Companion owner, Action<bool> busyChanged, Action<bool> dialogChanged, Action<Settings> applied)
         {
@@ -75,21 +92,73 @@ namespace ShadBuffer
             Panel panel = NewPage();
             int y = 0;
 
-            AddRow(panel, ref y, "Clip length", NewCombo(new[]
-            {
-                new Choice("30 seconds", 30),
-                new Choice("1 minute", 60),
-                new Choice("2 minutes", 120),
-                new Choice("3 minutes", 180),
-                new Choice("5 minutes", 300),
-                new Choice("10 minutes", 600),
-            }, draft.ClipSeconds, value => draft.ClipSeconds = (int)value));
-
+            AddLengthRow(panel, ref y);
             AddFolderRow(panel, ref y, "Save clips to", "Where should clips be saved?", draft.ClipsDir, value => draft.ClipsDir = value);
             AddFolderRow(panel, ref y, "Save recordings to", "Where should recordings be saved?", draft.RecordingsDir, value => draft.RecordingsDir = value);
             AddToggleRow(panel, ref y, "Sound when saved", draft.SaveSound, value => draft.SaveSound = value);
             AddToggleRow(panel, ref y, "Sort by game", draft.SortByGame, value => draft.SortByGame = value);
+
+            string limit = (SystemInfo.MemoryLimitMb() / 1024.0).ToString("0.#");
+            lengthHelp = NewLabel($"Instant Replay is kept in memory, up to {limit} GB on this PC. If a long clip fills that up, it comes out shorter than you set.", new Point(0, y + Ui.S(8)), new Size(Ui.S(488), Ui.S(44)), Theme.Muted, 11.75F);
+            panel.Controls.Add(lengthHelp);
+            ShowCustomLength(!IsPresetLength(draft.ClipSeconds));
             return panel;
+        }
+
+        private void AddLengthRow(Panel panel, ref int y)
+        {
+            int top = y;
+            AddRow(panel, ref y, "Clip length", NewCombo(LengthChoices, IsPresetLength(draft.ClipSeconds) ? draft.ClipSeconds : CustomLength, value =>
+            {
+                bool custom = (int)value == CustomLength;
+                if (!custom)
+                {
+                    draft.ClipSeconds = (int)value;
+                }
+                ShowMessage("");
+                ShowCustomLength(custom);
+            }), LengthComboWidth);
+
+            int boxLeft = ControlLeft + LengthComboWidth + 8;
+            lengthBox = new TextBox
+            {
+                Location = new Point(Ui.S(boxLeft), top + Ui.S(6)),
+                Width = Ui.S(LengthBoxWidth),
+                MaxLength = 5,
+                BorderStyle = BorderStyle.FixedSingle,
+                BackColor = Theme.Panel,
+                ForeColor = Theme.Text,
+                Font = Ui.Text(13),
+                Text = draft.ClipSeconds.ToString(),
+            };
+            lengthBox.KeyPress += (_, e) => e.Handled = !char.IsControl(e.KeyChar) && (e.KeyChar < '0' || e.KeyChar > '9');
+            lengthBox.TextChanged += (_, __) =>
+            {
+                draft.ClipSeconds = int.TryParse(lengthBox.Text, out int seconds) ? seconds : 0;
+                ShowMessage("");
+                UpdateDirty();
+            };
+            panel.Controls.Add(lengthBox);
+            lengthUnit = NewLabel("seconds", new Point(Ui.S(boxLeft + LengthBoxWidth + 8), top + Ui.S(8)), new Size(Ui.S(70), Ui.S(24)), Theme.Text, 13);
+            panel.Controls.Add(lengthUnit);
+        }
+
+        private void ShowCustomLength(bool custom)
+        {
+            lengthBox.Visible = custom;
+            lengthUnit.Visible = custom;
+            lengthHelp.Visible = custom;
+            if (custom)
+            {
+                lengthBox.Text = draft.ClipSeconds.ToString();
+                lengthBox.SelectAll();
+                lengthBox.Focus();
+            }
+        }
+
+        private static bool IsPresetLength(int seconds)
+        {
+            return seconds != CustomLength && LengthChoices.Any(choice => Equals(choice.Value, seconds));
         }
 
         private Panel BuildVideoTab()
@@ -391,6 +460,11 @@ namespace ShadBuffer
         {
             if (!applyButton.Enabled)
             {
+                return;
+            }
+            if (draft.ClipSeconds < Settings.MinClipSeconds || draft.ClipSeconds > Settings.MaxClipSeconds)
+            {
+                ShowMessage($"Clip length has to be between {Settings.MinClipSeconds} and {Settings.MaxClipSeconds} seconds.");
                 return;
             }
             string repeated = RepeatedHotkey();

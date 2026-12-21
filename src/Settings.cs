@@ -13,6 +13,10 @@ namespace ShadBuffer
         public const string NoiseRnnoise = "rnnoise";
         public const string NoiseSpeex = "speex";
 
+        // same limits obs has in its own settings
+        public const int MinClipSeconds = 5;
+        public const int MaxClipSeconds = 21600;
+
         public int ClipSeconds { get; set; } = 120;
         public string SaveHotkey { get; set; } = "Alt+F10";
         public string OverlayHotkey { get; set; } = "Alt+X";
