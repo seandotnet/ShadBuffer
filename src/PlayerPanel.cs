@@ -21,15 +21,8 @@ namespace ShadBuffer
         private const int StripGap = 10;
         private const int ConfirmMs = 2500;
         private const string FileHint = "the video file";
-        private const string HostLine = "Hosted by kappa.lol. There's no stated expiry, so delete it when you're done.";
-        private const string IdleLine = "Public link, up to 100 MB. " + HostLine;
-        private const string UploadLabel = "Upload to kappa.lol";
-        private const string DeleteLabel = "Delete from kappa.lol";
 
-        private readonly Context ctx;
-        private readonly Uploader uploads;
         private readonly MediaCache cache;
-        private readonly Func<bool> confirmUpload;
         private readonly Action closeOverlay;
 
         private readonly Panel frame = new Panel { BackColor = Color.Black };
@@ -45,25 +38,6 @@ namespace ShadBuffer
         private readonly List<Label> values = new List<Label>();
         private readonly ActionButton folderButton = new ActionButton("Show in folder", Icons.Folder);
         private readonly ActionButton copyButton = new ActionButton("Copy", Icons.Copy, false, FileHint);
-        private readonly Panel rule = new Panel { BackColor = Theme.Border };
-
-        private readonly Label uploadTitle = NewLabel(14, Theme.Text);
-        private readonly Label uploadRight = NewLabel(13, Theme.Text);
-        private readonly ProgressLine uploadBar = new ProgressLine();
-        private readonly Label uploadDetail = NewLabel(12.5F, Theme.Muted);
-        private readonly Label uploadError = NewLabel(13, Theme.ErrorText);
-        private readonly TextBox linkBox = new TextBox
-        {
-            ReadOnly = true,
-            BorderStyle = BorderStyle.FixedSingle,
-            BackColor = Theme.Panel,
-            ForeColor = Theme.Text,
-            Font = Ui.Text(13),
-        };
-        private readonly ActionButton uploadButton = new ActionButton(UploadLabel, Icons.Upload, true);
-        private readonly ActionButton deleteButton = new ActionButton(DeleteLabel, Icons.Delete);
-        private readonly ActionButton cancelButton = new ActionButton("Cancel");
-        private readonly Label uploadFine = NewLabel(12.5F, Theme.Muted);
 
         private readonly Timer tick = new Timer { Interval = 200 };
         private readonly Timer copyReset = new Timer { Interval = ConfirmMs };
@@ -71,18 +45,12 @@ namespace ShadBuffer
         private VideoHost video;
         private List<LibraryFile> files = new List<LibraryFile>();
         private LibraryFile file;
-        private UploadState shownState;
-        private bool showError;
-        private bool showDelete;
 
         public event Action<LibraryFile> FilePicked;
 
-        public PlayerPanel(Context ctx, Uploader uploads, MediaCache cache, Func<bool> confirmUpload, Action closeOverlay)
+        public PlayerPanel(MediaCache cache, Action closeOverlay)
         {
-            this.ctx = ctx;
-            this.uploads = uploads;
             this.cache = cache;
-            this.confirmUpload = confirmUpload;
             this.closeOverlay = closeOverlay;
             BackColor = Theme.Background;
 
@@ -107,7 +75,6 @@ namespace ShadBuffer
             Controls.Add(side);
 
             clock.TextAlign = ContentAlignment.MiddleRight;
-            uploadRight.TextAlign = ContentAlignment.MiddleRight;
             side.Controls.Add(nameLabel);
             side.Controls.Add(fileLabel);
             foreach (string key in new[] { "Modified", "Size", "Length", "Video" })
@@ -121,31 +88,19 @@ namespace ShadBuffer
                 side.Controls.Add(left);
                 side.Controls.Add(right);
             }
-            uploadTitle.Font = Ui.Strong(14);
-            side.Controls.AddRange(new Control[]
-            {
-                folderButton, copyButton, rule, uploadTitle, uploadRight, uploadBar, uploadDetail, uploadError, linkBox, uploadButton, deleteButton, cancelButton, uploadFine,
-            });
+            side.Controls.Add(folderButton);
+            side.Controls.Add(copyButton);
 
             folderButton.Click += (_, __) => ShowInFolder();
             copyButton.Click += (_, __) => CopyFile();
-            uploadButton.Click += (_, __) => UploadClicked();
-            cancelButton.Click += (_, __) => uploads.Cancel(file.Path);
-            deleteButton.Click += (_, __) =>
-            {
-                uploads.Delete(file.Path);
-                UpdateUpload();
-            };
 
             tick.Tick += (_, __) => OnTick();
             copyReset.Tick += (_, __) =>
             {
                 copyReset.Stop();
                 copyButton.Hint = FileHint;
-                UpdateUpload();
             };
             cache.Updated += UpdateDetails;
-            uploads.Changed += OnUploadChanged;
         }
 
         public void Open(List<LibraryFile> files, LibraryFile file, string title)
@@ -174,7 +129,6 @@ namespace ShadBuffer
             UpdateDetails();
             UpdatePlayState();
             UpdateClock();
-            UpdateUpload();
             LayoutAll();
             tick.Start();
         }
@@ -208,7 +162,6 @@ namespace ShadBuffer
                 tick.Dispose();
                 copyReset.Dispose();
                 cache.Updated -= UpdateDetails;
-                uploads.Changed -= OnUploadChanged;
                 video?.Unload();
             }
             base.Dispose(disposing);
@@ -271,54 +224,6 @@ namespace ShadBuffer
             folderButton.SetBounds(0, y, width, Ui.S(44));
             y += Ui.S(52);
             copyButton.SetBounds(0, y, width, Ui.S(44));
-            y += Ui.S(60);
-            rule.SetBounds(0, y, width, 1);
-            y += Ui.S(14);
-
-            // visible reads false while the page is hidden, so this goes off the state instead
-            bool uploading = shownState == UploadState.Uploading;
-            bool hasLink = shownState == UploadState.Done || shownState == UploadState.Deleting;
-            if (uploading || hasLink)
-            {
-                uploadTitle.SetBounds(0, y, Ui.S(170), Ui.S(22));
-                uploadRight.SetBounds(Ui.S(170), y, width - Ui.S(170), Ui.S(22));
-                y += Ui.S(28);
-            }
-            if (uploading)
-            {
-                uploadBar.SetBounds(0, y, width, Ui.S(12));
-                y += Ui.S(18);
-                uploadDetail.SetBounds(0, y, width, Ui.S(20));
-                y += Ui.S(24);
-            }
-            if (hasLink)
-            {
-                linkBox.SetBounds(0, y, width, Ui.S(30));
-                y += linkBox.Height + Ui.S(8);
-            }
-            if (showError)
-            {
-                int height = TextRenderer.MeasureText(uploadError.Text, uploadError.Font, new Size(width, 0), TextFormatFlags.WordBreak).Height;
-                uploadError.SetBounds(0, y, width, height + 2);
-                y += height + Ui.S(8);
-            }
-            if (uploading)
-            {
-                cancelButton.SetBounds(0, y, width, Ui.S(36));
-                y += Ui.S(44);
-            }
-            else
-            {
-                uploadButton.SetBounds(0, y, width, Ui.S(44));
-                y += Ui.S(52);
-            }
-            if (showDelete)
-            {
-                deleteButton.SetBounds(0, y, width, Ui.S(36));
-                y += Ui.S(44);
-            }
-            int fineHeight = TextRenderer.MeasureText(uploadFine.Text, uploadFine.Font, new Size(width, 0), TextFormatFlags.WordBreak).Height;
-            uploadFine.SetBounds(0, y, width, fineHeight + 2);
         }
 
         private void UpdateDetails()
@@ -422,102 +327,6 @@ namespace ShadBuffer
             }
         }
 
-        private void UploadClicked()
-        {
-            UploadJob job = uploads.Get(file.Path);
-            if (job != null && job.State == UploadState.Deleting)
-            {
-                return;
-            }
-            if (job != null && job.State == UploadState.Done)
-            {
-                if (TryCopy(() => Clipboard.SetText(job.Link)))
-                {
-                    uploadButton.Label = "Link copied";
-                    copyReset.Stop();
-                    copyReset.Start();
-                }
-                return;
-            }
-            if (!Settings.Load(ctx).KappaNoticeSeen)
-            {
-                if (!confirmUpload())
-                {
-                    return;
-                }
-                Settings settings = Settings.Load(ctx);
-                settings.KappaNoticeSeen = true;
-                settings.Save(ctx);
-            }
-            uploads.Start(file.Path, file.Size);
-            UpdateUpload();
-        }
-
-        private void OnUploadChanged(UploadJob job)
-        {
-            if (file != null && job.Path == file.Path)
-            {
-                UpdateUpload();
-            }
-        }
-
-
-        private void UpdateUpload()
-        {
-            UploadJob job = uploads.Get(file.Path);
-            UploadState state = job?.State ?? UploadState.Idle;
-            bool tooBig = file.Size > Uploader.MaxBytes;
-            bool hasLink = state == UploadState.Done || state == UploadState.Deleting;
-            shownState = state;
-            showError = !string.IsNullOrEmpty(job?.Error) && (hasLink || state == UploadState.Failed);
-            showDelete = hasLink && !string.IsNullOrEmpty(job.Key);
-
-            uploadTitle.Visible = state == UploadState.Uploading || hasLink;
-            uploadRight.Visible = uploadTitle.Visible;
-            uploadBar.Visible = state == UploadState.Uploading;
-            uploadDetail.Visible = state == UploadState.Uploading;
-            uploadError.Visible = showError;
-            linkBox.Visible = hasLink;
-            uploadButton.Visible = state != UploadState.Uploading;
-            deleteButton.Visible = showDelete;
-            deleteButton.Enabled = state == UploadState.Done;
-            deleteButton.Label = state == UploadState.Deleting ? "Deleting..." : DeleteLabel;
-            cancelButton.Visible = state == UploadState.Uploading;
-            uploadButton.Enabled = state == UploadState.Done || (!tooBig && state != UploadState.Deleting);
-            uploadFine.Text = tooBig && state == UploadState.Idle ? "This file is too big, kappa.lol only takes up to 100 MB." : hasLink ? HostLine : IdleLine;
-            uploadError.Text = job?.Error ?? "";
-
-            switch (state)
-            {
-                case UploadState.Uploading:
-                    int percent = job.Total > 0 ? (int)(job.Sent * 100 / job.Total) : 0;
-                    uploadTitle.Text = "Uploading to kappa.lol";
-                    uploadRight.Text = percent + "%";
-                    uploadBar.Value = percent / 100.0;
-                    uploadDetail.Text = Library.SizeText(job.Sent) + " of " + Library.SizeText(job.Total);
-                    break;
-                case UploadState.Done:
-                case UploadState.Deleting:
-                    uploadTitle.Text = "Link ready";
-                    uploadRight.Text = "";
-                    linkBox.Text = job.Link;
-                    SetUploadButton("Copy link", Icons.Link);
-                    break;
-                case UploadState.Failed:
-                    SetUploadButton("Retry", Icons.Retry);
-                    break;
-                default:
-                    SetUploadButton(UploadLabel, Icons.Upload);
-                    break;
-            }
-            LayoutSide();
-        }
-
-        private void SetUploadButton(string label, string icon)
-        {
-            uploadButton.Label = label;
-            uploadButton.SetIcon(icon);
-        }
     }
 
     // the row of neighbouring clips under the video

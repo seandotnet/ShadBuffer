@@ -19,7 +19,6 @@ namespace ShadBuffer
         public string SettingsPath => Path.Combine(AppDir, "settings.json");
         public string CommandPath => Path.Combine(AppDir, "command.txt");
         public string StatusPath => Path.Combine(AppDir, "status.txt");
-        public string UploadsPath => Path.Combine(AppDir, "uploads.json");
         public string ScriptPath => Path.Combine(AppDir, "shadbuffer.lua");
         public string SoundPath => Path.Combine(AppDir, "saved.wav");
         public string LogPath => Path.Combine(AppDir, "setup.log");

@@ -47,7 +47,6 @@ namespace ShadBuffer
         public bool GameBarOff { get; set; } = true;
 
         public bool ReplayEnabled { get; set; } = true;
-        public bool KappaNoticeSeen { get; set; }
 
         public static Settings Load(Context ctx)
         {
@@ -86,7 +85,6 @@ namespace ShadBuffer
         {
             ReplayEnabled = from.ReplayEnabled;
             RecordMic = from.RecordMic;
-            KappaNoticeSeen = from.KappaNoticeSeen;
         }
 
         public bool SameAs(Settings other)

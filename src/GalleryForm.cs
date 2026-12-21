@@ -122,22 +122,6 @@ namespace ShadBuffer
             dock.UpdateTabs();
         }
 
-        // only the notice talks to the user here, and it's a normal modal window
-        public bool ConfirmUpload()
-        {
-            dock.DialogOpen = true;
-            bool confirmed;
-            using (var notice = new UploadNoticeForm())
-            {
-                Rectangle screen = Screen.FromControl(this).Bounds;
-                notice.Location = new Point(screen.Left + (screen.Width - notice.Width) / 2, screen.Top + (screen.Height - notice.Height) / 2);
-                confirmed = notice.ShowDialog(this) == DialogResult.OK;
-            }
-            dock.DialogOpen = false;
-            dock.CheckFocusSoon();
-            return confirmed;
-        }
-
         protected override void OnLoad(EventArgs e)
         {
             base.OnLoad(e);
@@ -264,7 +248,7 @@ namespace ShadBuffer
             openFile = file;
             if (player == null)
             {
-                player = new PlayerPanel(ctx, owner.Uploads, cache, ConfirmUpload, dock.CloseForOtherApp);
+                player = new PlayerPanel(cache, dock.CloseForOtherApp);
                 player.FilePicked += OpenFile;
                 Controls.Add(player);
                 LayoutPage();
@@ -392,82 +376,5 @@ namespace ShadBuffer
 
         [DllImport("dwmapi.dll")]
         private static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
-    }
-
-    public sealed class UploadNoticeForm : Form
-    {
-        private const int NoticeWidth = 460;
-
-        public UploadNoticeForm()
-        {
-            Text = Context.AppName;
-            AutoScaleMode = AutoScaleMode.None;
-            FormBorderStyle = FormBorderStyle.None;
-            ShowInTaskbar = false;
-            TopMost = true;
-            StartPosition = FormStartPosition.Manual;
-            KeyPreview = true;
-            BackColor = Theme.Background;
-            ClientSize = new Size(Ui.S(NoticeWidth), Ui.S(244));
-
-            Controls.Add(NewLabel("Before you upload", 24, 22, Ui.Text(18, FontStyle.Bold), Theme.Text));
-            Controls.Add(NewLabel("\u2022  Anyone with the link can watch this video.", 24, 66, Ui.Text(14), Theme.Text));
-            Controls.Add(NewLabel("\u2022  kappa.lol stores your IP address and may review uploads.", 24, 92, Ui.Text(14), Theme.Text));
-            Controls.Add(NewLabel("\u2022  There's no stated expiry, so delete it when you're done.", 24, 118, Ui.Text(14), Theme.Text));
-            Controls.Add(NewLabel("\u2022  kappa.lol's terms say you must be 18 or over.", 24, 144, Ui.Text(14), Theme.Text));
-
-            var cancel = new ActionButton("Cancel")
-            {
-                Location = new Point(Ui.S(NoticeWidth - 24 - 96 - 8 - 96), Ui.S(180)),
-                Size = new Size(Ui.S(96), Ui.S(44)),
-            };
-            cancel.Click += (_, __) => DialogResult = DialogResult.Cancel;
-            var upload = new ActionButton("Upload", null, true)
-            {
-                Location = new Point(Ui.S(NoticeWidth - 24 - 96), Ui.S(180)),
-                Size = new Size(Ui.S(96), Ui.S(44)),
-            };
-            upload.Click += (_, __) => DialogResult = DialogResult.OK;
-            Controls.Add(cancel);
-            Controls.Add(upload);
-
-            KeyDown += (_, e) =>
-            {
-                if (e.KeyCode == Keys.Escape)
-                {
-                    DialogResult = DialogResult.Cancel;
-                }
-            };
-            // closing deactivates it too, and that mustn't turn an upload click into a cancel
-            Deactivate += (_, __) =>
-            {
-                if (DialogResult == DialogResult.None)
-                {
-                    DialogResult = DialogResult.Cancel;
-                }
-            };
-        }
-
-        protected override void OnPaint(PaintEventArgs e)
-        {
-            base.OnPaint(e);
-            using (var pen = new Pen(Theme.Border))
-            {
-                e.Graphics.DrawRectangle(pen, 0, 0, ClientSize.Width - 1, ClientSize.Height - 1);
-            }
-        }
-
-        private static Label NewLabel(string text, int x, int y, Font font, Color color)
-        {
-            return new Label
-            {
-                Text = text,
-                Location = new Point(Ui.S(x), Ui.S(y)),
-                Size = new Size(Ui.S(NoticeWidth - x * 2), font.Height + Ui.S(6)),
-                Font = font,
-                ForeColor = color,
-                BackColor = Color.Transparent,
-            };
-        }
     }
 }

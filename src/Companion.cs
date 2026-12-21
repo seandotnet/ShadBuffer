@@ -24,8 +24,13 @@ namespace ShadBuffer
         private const int ReplayHotkeyId = 5;
         private const int MicHotkeyId = 6;
         private const int WmHotkey = 0x0312;
+        private const int WmPowerBroadcast = 0x0218;
+        private const int PowerSuspend = 0x4;
+        private const int PowerResume = 0x12;
         private const int QuitWaitMs = 5000;
         private const int SaveDelayMs = 300;
+        private const int SleepWaitMs = 1200;
+        private const int ResumeDelayMs = 3000;
 
         private readonly Context ctx;
         private readonly NotifyIcon tray;
@@ -41,15 +46,14 @@ namespace ShadBuffer
         private Settings draft;
         private int checkedReplayObsId;
         private int checkedMicObsId;
-
-        public Uploader Uploads { get; }
+        private bool pausedForSleep;
 
         public Companion(Context ctx)
         {
             this.ctx = ctx;
             quitEvent = new EventWaitHandle(false, EventResetMode.ManualReset, QuitEventName);
 
-            window = new HotkeyWindow(OnHotkey);
+            window = new HotkeyWindow(OnHotkey, OnPower);
             tray = new NotifyIcon { Icon = iconOff, Text = Context.AppName, Visible = true };
             tray.ContextMenuStrip = BuildMenu();
             tray.MouseClick += (_, e) =>
@@ -61,10 +65,6 @@ namespace ShadBuffer
             };
 
             RegisterHotkeys();
-
-            // the menu above is the first real control, so the ui context exists from here on
-            Uploads = new Uploader(ctx);
-            Uploads.Changed += OnUploadChanged;
 
             timer = new System.Windows.Forms.Timer { Interval = 1000 };
             timer.Tick += (_, __) => Tick();
@@ -349,6 +349,45 @@ namespace ShadBuffer
             }
         }
 
+        private void OnPower(int change)
+        {
+            if (change == PowerSuspend)
+            {
+                PauseForSleep();
+            }
+            else if (change == PowerResume && pausedForSleep)
+            {
+                pausedForSleep = false;
+                RunAfterFocus(ResumeDelayMs, () =>
+                {
+                    if (!ObsControl.Send(ctx, ObsControl.Start))
+                    {
+                        throw new SetupException("Instant Replay didn't come back after sleep. Turn it on again from the overlay.");
+                    }
+                });
+            }
+        }
+
+        // obs gets stuck if the pc sleeps while it's encoding, and windows only waits about 2 seconds here
+        private void PauseForSleep()
+        {
+            ObsStatus status = ObsControl.ReadStatus(ctx);
+            if (status.Recording)
+            {
+                ObsControl.Send(ctx, ObsControl.RecordStop);
+            }
+            if (!status.Replay)
+            {
+                return;
+            }
+            pausedForSleep = ObsControl.Send(ctx, ObsControl.Stop);
+            Stopwatch wait = Stopwatch.StartNew();
+            while (ObsControl.ReadStatus(ctx).Replay && wait.ElapsedMilliseconds < SleepWaitMs)
+            {
+                Thread.Sleep(50);
+            }
+        }
+
         private void ToggleReplayFromHotkey()
         {
             bool on = !Settings.Load(ctx).ReplayEnabled;
@@ -402,14 +441,6 @@ namespace ShadBuffer
                     tray.ShowBalloonTip(5000, Context.AppName, "Something went wrong: " + e.Message, ToolTipIcon.Warning);
                 }
             });
-        }
-
-        private void OnUploadChanged(UploadJob job)
-        {
-            if (job.State == UploadState.Done && overlay == null)
-            {
-                tray.ShowBalloonTip(5000, Context.AppName, "Your upload is ready. Open the overlay to copy the link.", ToolTipIcon.Info);
-            }
         }
 
         private void Tick()
@@ -497,10 +528,12 @@ namespace ShadBuffer
         private sealed class HotkeyWindow : NativeWindow
         {
             private readonly Action<int> pressed;
+            private readonly Action<int> powerChanged;
 
-            public HotkeyWindow(Action<int> pressed)
+            public HotkeyWindow(Action<int> pressed, Action<int> powerChanged)
             {
                 this.pressed = pressed;
+                this.powerChanged = powerChanged;
                 CreateHandle(new CreateParams());
             }
 
@@ -509,6 +542,10 @@ namespace ShadBuffer
                 if (message.Msg == WmHotkey)
                 {
                     pressed(message.WParam.ToInt32());
+                }
+                else if (message.Msg == WmPowerBroadcast)
+                {
+                    powerChanged(message.WParam.ToInt32());
                 }
                 base.WndProc(ref message);
             }

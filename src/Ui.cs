@@ -26,10 +26,6 @@ namespace ShadBuffer
         public const string Right = "\uE76C";
         public const string Folder = "\uEC50";
         public const string Copy = "\uE8C8";
-        public const string Upload = "\uE898";
-        public const string Link = "\uE71B";
-        public const string Retry = "\uE72C";
-        public const string Delete = "\uE74D";
     }
 
     // the overlay is laid out in 96 dpi pixels and scaled to whichever monitor it opens on

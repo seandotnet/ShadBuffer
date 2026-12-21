@@ -19,14 +19,21 @@ unsigned long GetWindowThreadProcessId(void *, unsigned long *);
 unsigned long GetCurrentProcessId(void);
 int PostMessageW(void *, unsigned int, uintptr_t, intptr_t);
 int IsWindowVisible(void *);
+unsigned long SetThreadExecutionState(unsigned long);
+typedef void (*SHADBUFFER_TASK)(void *);
+void obs_queue_task(int, SHADBUFFER_TASK, void *, bool);
 ]]
 
 local winmm = ffi.load("winmm")
+local libobs = ffi.load("obs")
 
 local CP_UTF8 = 65001
 local SND_FILE_ASYNC = 0x20003
 local MONITOR_NEAREST = 2
 local WM_CLOSE = 0x0010
+local OBS_TASK_UI = 0
+-- same as obs but without away mode, which makes the sleep button only turn the screen off
+local STAY_AWAKE = 0x80000003
 local SCENE = "Clips"
 local GAME_SOURCE = "Game"
 local DESKTOP_SOURCE = "Desktop"
@@ -50,6 +57,7 @@ local connected = false
 local desktop_visible = true
 local applied_visible = nil
 local status_dirty = true
+local allow_sleep = false
 local quitting = false
 local quit_wait = 0
 local quit_tries = 0
@@ -262,12 +270,21 @@ local function set_mic(on)
     status_dirty = true
 end
 
+-- windows keeps this per thread, so it has to run on the same one obs used
+local function drop_away_mode()
+    local task = ffi.cast("SHADBUFFER_TASK", ffi.C.SetThreadExecutionState)
+    libobs.obs_queue_task(OBS_TASK_UI, task, ffi.cast("void *", ffi.cast("uintptr_t", STAY_AWAKE)), false)
+end
+
 local function on_event(event)
     if event == obs.OBS_FRONTEND_EVENT_REPLAY_BUFFER_SAVED then
         move_into_game_folder(obs.obs_frontend_get_last_replay(), game or foreground_game() or DESKTOP_FOLDER, "Replay")
         play_sound()
-    elseif event == obs.OBS_FRONTEND_EVENT_REPLAY_BUFFER_STARTED
-        or event == obs.OBS_FRONTEND_EVENT_REPLAY_BUFFER_STOPPED then
+    elseif event == obs.OBS_FRONTEND_EVENT_REPLAY_BUFFER_STARTED then
+        allow_sleep = true
+        status_dirty = true
+    elseif event == obs.OBS_FRONTEND_EVENT_REPLAY_BUFFER_STOPPED then
+        allow_sleep = false
         status_dirty = true
     elseif event == obs.OBS_FRONTEND_EVENT_RECORDING_STARTED then
         restore_clips_path()
@@ -326,6 +343,11 @@ local function check_commands()
     if status_dirty or mic_state() ~= last_mic then
         status_dirty = false
         write_status()
+    end
+    -- obs sets away mode just after its started event, so this waits for the next check
+    if allow_sleep then
+        allow_sleep = false
+        drop_away_mode()
     end
     run_moves()
     -- a recording that never starts sends no event, and replays still need their own folder back

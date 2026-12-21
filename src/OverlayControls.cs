@@ -20,7 +20,6 @@ namespace ShadBuffer
         public static readonly Color AccentHover = Color.FromArgb(124, 110, 247);
         public static readonly Color Knob = Color.FromArgb(250, 250, 250);
         public static readonly Color Danger = Color.FromArgb(239, 68, 68);
-        public static readonly Color ErrorText = Color.FromArgb(252, 165, 165);
         public static readonly Color FolderBack = Color.FromArgb(79, 63, 208);
         public static readonly Color FolderEdge = Color.FromArgb(141, 130, 248);
     }
@@ -358,11 +357,6 @@ namespace ShadBuffer
         {
             get => hint;
             set => Change(ref hint, value);
-        }
-
-        public void SetIcon(string value)
-        {
-            Change(ref icon, value);
         }
 
         public ActionButton(string label, string icon = null, bool primary = false, string hint = null)

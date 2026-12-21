@@ -30,7 +30,7 @@ ShadowPlay kept turning itself off on me because of DRM errors, so I built a rep
 - **Screenshots** are saved next to your clips with one key.
 - **Overlay** opens a sidebar with Instant Replay, recording, screenshot and microphone controls.
 - **Clip library** sorts clips and recordings into a folder per game, with thumbnails, sorting by date or size, and a built-in player.
-- **Sharing** lets you copy the video file, or upload it to kappa.lol and get a link you can paste anywhere.
+- **Sharing** copies the video file with one click, so you can paste it straight into Discord or anywhere else.
 - **Microphone control** with device selection, an on/off toggle that works without restarting OBS, and optional RNNoise or Speex noise suppression.
 - **Game or desktop capture**, with desktop capture available for games with strict anti-cheat.
 - **Hardware encoding** on NVIDIA, AMD and Intel, using H.264, HEVC or AV1 when your GPU supports it.
@@ -74,14 +74,6 @@ All hotkeys can be changed in **Settings > Hotkeys**. While ShadBuffer is runnin
 | Screenshots | Next to your clips, in the game's folder |
 
 Both folders can be changed in **Settings > Clips**, along with clip length and sorting by game.
-
-## Sharing clips
-
-**Upload to kappa.lol** sends the clip to [kappa.lol](https://kappa.lol), a free third-party file host, and gives you a public link. Uploads only happen when you click the button.
-
-- Files can be up to 100 MB.
-- Anyone with the link can watch the clip.
-- kappa.lol stores your IP address and doesn't state how long it keeps files, so use **Delete** when you're done.
 
 ## What it changes on your PC
 
